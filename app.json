@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "BU Move",
+    "slug": "bu-move-campus-keke",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BU Move uses your live location to set your campus pickup point at Babcock University."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "YOUR_GOOGLE_MAPS_API_KEY"
+        }
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow BU Move to find your pickup point on campus."
+        }
+      ],
+      "expo-asset",
+      "expo-font"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+android/
+ios/
+build/
+dist/
+coverage/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log
+.env*
+!.env.example
+./gmp-cache

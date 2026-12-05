@@ -1,0 +1,6 @@
+{
+  "name": "BU Move",
+  "description": "Babcock University campus keke ride-hailing app and admin dispatch portal for Ilishan-Remo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
