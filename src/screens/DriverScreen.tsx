@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Image,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, KeyRound, LogOut, Navigation, Phone, Power, Star, Wallet } from 'lucide-react-native';
 import { CampusMap } from '../components/CampusMap';
 import { formatClock } from '../config/api';
