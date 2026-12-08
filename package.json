@@ -5,10 +5,9 @@
   "private": true,
   "scripts": {
     "start": "expo start",
-    "dev": "node scripts/dev.js",
+    "dev": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "backend": "node backend/server.js",
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit"
   },
@@ -17,7 +16,6 @@
     "@react-navigation/bottom-tabs": "^7.2.0",
     "@react-navigation/native": "^7.0.14",
     "@react-navigation/native-stack": "^7.2.0",
-    "@supabase/supabase-js": "^2.57.0",
     "expo": "~58.1.0",
     "expo-asset": "~58.0.21",
     "expo-constants": "~58.0.16",

@@ -82,21 +82,21 @@ export function ActivityScreen({ navigation }: any) {
 }
 
 export function HelpScreen() {
-  const { apiFetch, refreshState } = useBuMove();
+  const { submitTicket } = useBuMove();
   const [category, setCategory] = useState('Trip issue');
   const [tripCode, setTripCode] = useState('');
   const [message, setMessage] = useState('');
 
   const handleSubmit = async () => {
     if (!message.trim()) return;
-    await apiFetch('/api/tickets', {
-      method: 'POST',
-      body: JSON.stringify({ category, tripCode: tripCode || 'General', message }),
-    }).catch(() => {});
-    setMessage('');
-    setTripCode('');
-    await refreshState();
-    Alert.alert('Submitted', 'Support request sent to BU Move Dispatch.');
+    try {
+      await submitTicket({ category, tripCode: tripCode || 'General', message });
+      setMessage('');
+      setTripCode('');
+      Alert.alert('Submitted', 'Support request sent to BU Move Dispatch.');
+    } catch (error) {
+      Alert.alert('Submit failed', error instanceof Error ? error.message : 'Please try again.');
+    }
   };
 
   return (
@@ -164,7 +164,7 @@ export function HelpScreen() {
 }
 
 export function ProfileScreen() {
-  const { state, apiFetch, refreshState, signOut } = useBuMove();
+  const { state, updateStudentProfile, signOut } = useBuMove();
   const { profile, locations } = state;
 
   const [showEdit, setShowEdit] = useState(false);
@@ -184,31 +184,16 @@ export function ProfileScreen() {
       return;
     }
     try {
-      const response = await apiFetch('/api/student', {
-        method: 'PATCH',
-        body: JSON.stringify({ name: nameInput, hall: hallInput, phone }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(body.error || 'Unable to update your profile.');
-      }
+      await updateStudentProfile({ name: nameInput, hall: hallInput, phone });
       setShowEdit(false);
-      await refreshState();
     } catch (error) {
-      Alert.alert(
-        'Unable to update profile',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
+      Alert.alert('Update failed', error instanceof Error ? error.message : 'Please try again.');
     }
   };
 
   const togglePreferredPayment = async () => {
     const next = profile.preferredPayment === 'Cash' ? 'Campus Wallet' : 'Cash';
-    await apiFetch('/api/student', {
-      method: 'PATCH',
-      body: JSON.stringify({ preferredPayment: next }),
-    }).catch(() => {});
-    await refreshState();
+    await updateStudentProfile({ preferredPayment: next }).catch(() => {});
   };
 
   const addSavedPlace = async () => {
@@ -225,13 +210,9 @@ export function ProfileScreen() {
         icon: 'pin' as const,
       },
     ];
-    await apiFetch('/api/student', {
-      method: 'PATCH',
-      body: JSON.stringify({ savedPlaces: next }),
-    }).catch(() => {});
+    await updateStudentProfile({ savedPlaces: next }).catch(() => {});
     setPlaceLabel('');
     setShowAddPlace(false);
-    await refreshState();
   };
 
   const addTrustedContact = async () => {
@@ -245,14 +226,10 @@ export function ProfileScreen() {
         relationship: 'Campus contact',
       },
     ];
-    await apiFetch('/api/student', {
-      method: 'PATCH',
-      body: JSON.stringify({ trustedContacts: next }),
-    }).catch(() => {});
+    await updateStudentProfile({ trustedContacts: next }).catch(() => {});
     setContactName('');
     setContactPhone('');
     setShowAddContact(false);
-    await refreshState();
   };
 
   return (

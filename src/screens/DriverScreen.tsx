@@ -17,11 +17,21 @@ import { getDriverAvatar } from '../constants/assets';
 import { useBuMove } from '../context/BuMoveContext';
 
 export function DriverScreen() {
-  const { state, apiFetch, refreshState, signOut } = useBuMove();
+  const {
+    state,
+    identity,
+    updateDriver,
+    assignDriverToRide,
+    updateRideStatus,
+    signOut,
+  } = useBuMove();
   const [pinInput, setPinInput] = useState('');
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
 
-  const driver = state.drivers[0];
+  const driver =
+    (identity?.driverId
+      ? state.drivers.find((d) => d.id === identity.driverId)
+      : undefined) ?? state.drivers[0];
 
   const activeRide = useMemo(
     () =>
@@ -48,35 +58,30 @@ export function DriverScreen() {
   const toggleOnline = async () => {
     if (!driver || driver.status === 'busy') return;
     const next = driver.status === 'offline' ? 'online' : 'offline';
-    await apiFetch(`/api/drivers/${driver.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: next }),
-    }).catch(() => {});
-    await refreshState();
+    try {
+      await updateDriver(driver.id, { status: next });
+    } catch (error) {
+      Alert.alert('Status error', error instanceof Error ? error.message : 'Unable to update status.');
+    }
   };
 
   const acceptRide = async (rideId: string) => {
     if (!driver) return;
-    await apiFetch(`/api/rides/${rideId}/assign`, {
-      method: 'PATCH',
-      body: JSON.stringify({ driverId: driver.id }),
-    }).catch(() => {});
-    setPinInput('');
-    await refreshState();
+    try {
+      await assignDriverToRide(rideId, driver.id);
+      setPinInput('');
+    } catch (error) {
+      Alert.alert('Accept failed', error instanceof Error ? error.message : 'Unable to accept ride.');
+    }
   };
 
   const updateStatus = async (rideId: string, status: string, pickupCodeInput?: string) => {
-    const res = await apiFetch(`/api/rides/${rideId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, pickupCodeInput }),
-    });
+    const res = await updateRideStatus(rideId, status as any, pickupCodeInput);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Incorrect PIN' }));
-      Alert.alert('Verification failed', err.error || 'Incorrect 4-digit student PIN');
+      Alert.alert('Verification failed', res.error || 'Incorrect 4-digit student PIN');
       return;
     }
     setPinInput('');
-    await refreshState();
   };
 
   const pickupLoc = activeRide

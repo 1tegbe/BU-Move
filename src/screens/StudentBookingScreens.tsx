@@ -34,7 +34,6 @@ import {
   MessageSquare,
   Phone,
   Plus,
-  RefreshCw,
   Search,
   Share2,
   ShieldCheck,
@@ -56,13 +55,11 @@ import type {
 export function HomeScreen({ navigation }: any) {
   const {
     state,
-    backendError,
-    retryBackendConnection,
     pickupId,
     setPickupId,
     setDropoffId,
-    refreshState,
-    apiFetch,
+    saveGpsLocation,
+    updateStudentProfile,
     activeRideId,
     setActiveRideId,
   } = useBuMove();
@@ -74,7 +71,6 @@ export function HomeScreen({ navigation }: any) {
   const [newPlaceLabel, setNewPlaceLabel] = useState("");
   const [newPlaceLocId, setNewPlaceLocId] = useState("school-of-computing");
   const [locating, setLocating] = useState(false);
-  const [retryingBackend, setRetryingBackend] = useState(false);
 
   const pickup = useMemo(
     () => locations.find((l) => l.id === pickupId) ?? locations[0],
@@ -94,19 +90,12 @@ export function HomeScreen({ navigation }: any) {
 
   const handleSaveGps = async (lat: number, lng: number) => {
     try {
-      const res = await apiFetch("/api/locations/gps", {
-        method: "POST",
-        body: JSON.stringify({ lat, lng, label: "My Live GPS Location" }),
-      });
-      if (res.ok) {
-        const location: CampusLocation = await res.json();
-        await refreshState();
-        setPickupId(location.id);
-        Alert.alert(
-          "GPS Locked",
-          `Coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-        );
-      }
+      const location = await saveGpsLocation(lat, lng, "My Live GPS Location");
+      setPickupId(location.id);
+      Alert.alert(
+        "GPS Locked",
+        `Coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+      );
     } catch {
       Alert.alert("GPS Coordinates", `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
     }
@@ -149,13 +138,13 @@ export function HomeScreen({ navigation }: any) {
         icon: "pin" as const,
       },
     ];
-    await apiFetch("/api/student", {
-      method: "PATCH",
-      body: JSON.stringify({ savedPlaces: updatedPlaces }),
-    }).catch(() => {});
-    setNewPlaceLabel("");
-    setShowSavePlaceModal(false);
-    await refreshState();
+    try {
+      await updateStudentProfile({ savedPlaces: updatedPlaces });
+      setNewPlaceLabel("");
+      setShowSavePlaceModal(false);
+    } catch (error) {
+      Alert.alert("Unable to save place", error instanceof Error ? error.message : "Please try again.");
+    }
   };
 
   return (
@@ -187,38 +176,6 @@ export function HomeScreen({ navigation }: any) {
         contentContainerStyle={{ paddingBottom: 24 }}
       >
         <View style={styles.handleBar} />
-        {backendError ? (
-          <View style={styles.backendNotice}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.backendNoticeTitle}>
-                You&apos;re signed in
-              </Text>
-              <Text style={styles.backendNoticeText}>{backendError}</Text>
-            </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Retry backend connection"
-              style={styles.backendRetry}
-              disabled={retryingBackend}
-              onPress={async () => {
-                setRetryingBackend(true);
-                try {
-                  await retryBackendConnection();
-                } catch {
-                  // The connection error is shown in this banner.
-                } finally {
-                  setRetryingBackend(false);
-                }
-              }}
-            >
-              {retryingBackend ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <RefreshCw size={15} color="#FFFFFF" />
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null}
         <Text style={styles.h1}>Welcome, {firstName}</Text>
         <Text style={styles.sub}>
           Let&apos;s get you around campus · {pickup?.lat.toFixed(4)},{" "}
@@ -412,42 +369,13 @@ export function HomeScreen({ navigation }: any) {
 }
 
 export function PlanRideScreen({ navigation }: any) {
-  const { state, pickupId, setDropoffId, apiFetch } = useBuMove();
+  const { state, pickupId, setDropoffId } = useBuMove();
   const [query, setQuery] = useState("");
-  const [googlePlaces, setGooglePlaces] = useState<CampusLocation[]>([]);
-  const [searching, setSearching] = useState(false);
+  const googlePlaces: CampusLocation[] = [];
+  const searching = false;
 
   const pickup =
     state.locations.find((l) => l.id === pickupId) ?? state.locations[0];
-
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setGooglePlaces([]);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    const t = setTimeout(async () => {
-      try {
-        const res = await apiFetch(
-          `/api/places/search?q=${encodeURIComponent(q)}`,
-        );
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data.places)) {
-          setGooglePlaces(data.places);
-        }
-      } catch {
-        // Keep local campus stops
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [query, apiFetch]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -626,13 +554,11 @@ export function MapPickerScreen({ navigation }: any) {
 }
 
 export function ChooseRideScreen({ navigation, route }: any) {
-  const { state, pickupId, dropoffId, backendError, refreshState } =
-    useBuMove();
+  const { state, pickupId, dropoffId } = useBuMove();
   const [rideType, setRideType] = useState<RideType>("shared");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     state.profile.preferredPayment,
   );
-  const [retryingBackend, setRetryingBackend] = useState(false);
 
   const customDropoff: CampusLocation | undefined =
     route?.params?.customDropoff;
@@ -677,34 +603,6 @@ export function ChooseRideScreen({ navigation, route }: any) {
           </View>
         </View>
         <Text style={styles.sub}>To {dropoff?.name}</Text>
-        {backendError ? (
-          <View style={styles.backendNotice}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.backendNoticeTitle}>Backend unavailable</Text>
-              <Text style={styles.backendNoticeText}>{backendError}</Text>
-            </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Retry backend connection"
-              style={styles.backendRetry}
-              disabled={retryingBackend}
-              onPress={async () => {
-                setRetryingBackend(true);
-                try {
-                  await refreshState();
-                } finally {
-                  setRetryingBackend(false);
-                }
-              }}
-            >
-              {retryingBackend ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <RefreshCw size={15} color="#FFFFFF" />
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null}
 
         <TouchableOpacity
           style={[
@@ -802,7 +700,7 @@ export function ChooseRideScreen({ navigation, route }: any) {
 }
 
 export function ReviewRideScreen({ navigation, route }: any) {
-  const { state, apiFetch, refreshState, setActiveRideId } = useBuMove();
+  const { state, createRide, setActiveRideId } = useBuMove();
   const {
     pickup,
     dropoff,
@@ -821,27 +719,15 @@ export function ReviewRideScreen({ navigation, route }: any) {
   const handleConfirm = async () => {
     setSubmitting(true);
     try {
-      const res = await apiFetch("/api/rides", {
-        method: "POST",
-        body: JSON.stringify({
-          pickupId: pickup.id,
-          dropoffId: dropoff.id,
-          dropoffPlace: dropoff,
-          rideType,
-          paymentMethod,
-          driverNote,
-        }),
+      const created = await createRide({
+        pickupId: pickup.id,
+        dropoffId: dropoff.id,
+        dropoffPlace: dropoff,
+        rideType,
+        paymentMethod,
+        driverNote,
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          body.error || `The server rejected the ride request (${res.status}).`,
-        );
-      }
-
-      const created = body as Ride;
       setActiveRideId(created.id);
-      await refreshState();
       navigation.replace("FindingKeke", {
         rideId: created.id,
         pickup,
@@ -1034,7 +920,7 @@ export function ReviewRideScreen({ navigation, route }: any) {
 }
 
 export function FindingKekeScreen({ navigation, route }: any) {
-  const { state, apiFetch, refreshState, setActiveRideId } = useBuMove();
+  const { state, cancelRide, setActiveRideId } = useBuMove();
   const { rideId, pickup, dropoff } = route.params;
   const pulse = useRef(new Animated.Value(0)).current;
 
@@ -1064,22 +950,16 @@ export function FindingKekeScreen({ navigation, route }: any) {
   }, [ride, navigation]);
 
   const handleCancel = async () => {
-    const response = await apiFetch(`/api/rides/${rideId}/cancel`, {
-      method: "POST",
-    });
-    if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ error: "Unable to cancel this request." }));
+    try {
+      await cancelRide(rideId);
+      setActiveRideId(null);
+      navigation.navigate("MainTabs");
+    } catch (error) {
       Alert.alert(
         "Unable to cancel",
-        error.error || "Unable to cancel this request.",
+        error instanceof Error ? error.message : "Unable to cancel this request.",
       );
-      return;
     }
-    setActiveRideId(null);
-    await refreshState();
-    navigation.navigate("MainTabs");
   };
 
   return (
@@ -1173,7 +1053,7 @@ export function FindingKekeScreen({ navigation, route }: any) {
 }
 
 export function OnTripScreen({ navigation, route }: any) {
-  const { state, apiFetch, refreshState, setActiveRideId } = useBuMove();
+  const { state, cancelRide: cancelLocalRide, setActiveRideId } = useBuMove();
   const { rideId } = route.params;
   const [msgModal, setMsgModal] = useState(false);
   const [chatText, setChatText] = useState("");
@@ -1208,22 +1088,16 @@ export function OnTripScreen({ navigation, route }: any) {
       : String(Math.max(1, Math.ceil(secondsLeft / 60)));
 
   const cancelRide = async () => {
-    const response = await apiFetch(`/api/rides/${ride.id}/cancel`, {
-      method: "POST",
-    });
-    if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ error: "Unable to cancel this ride." }));
+    try {
+      await cancelLocalRide(ride.id);
+      setActiveRideId(null);
+      navigation.navigate("MainTabs");
+    } catch (error) {
       Alert.alert(
         "Unable to cancel",
-        error.error || "Unable to cancel this ride.",
+        error instanceof Error ? error.message : "Unable to cancel this ride.",
       );
-      return;
     }
-    setActiveRideId(null);
-    await refreshState();
-    navigation.navigate("MainTabs");
   };
 
   return (
@@ -1426,7 +1300,7 @@ export function OnTripScreen({ navigation, route }: any) {
 }
 
 export function TripCompleteScreen({ navigation, route }: any) {
-  const { state, apiFetch, refreshState, setActiveRideId } = useBuMove();
+  const { state, rateRide, setActiveRideId } = useBuMove();
   const { rideId } = route.params;
   const [stars, setStars] = useState(5);
   const [tags, setTags] = useState<string[]>(["Safe ride", "On time"]);
@@ -1438,13 +1312,9 @@ export function TripCompleteScreen({ navigation, route }: any) {
 
   const handleDone = async () => {
     if (ride) {
-      await apiFetch(`/api/rides/${ride.id}/rate`, {
-        method: "POST",
-        body: JSON.stringify({ rating: stars, feedbackTags: tags }),
-      }).catch(() => {});
+      await rateRide(ride.id, stars, tags).catch(() => {});
     }
     setActiveRideId(null);
-    await refreshState();
     navigation.navigate("MainTabs");
   };
 
@@ -1633,32 +1503,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#E5E7EB",
     alignSelf: "center",
     marginBottom: 14,
-  },
-  backendNotice: {
-    marginBottom: 14,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#FFF7ED",
-    borderWidth: 1,
-    borderColor: "#FED7AA",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  backendNoticeTitle: { color: "#9A3412", fontSize: 12, fontWeight: "700" },
-  backendNoticeText: {
-    marginTop: 3,
-    color: "#7C2D12",
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  backendRetry: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: "#9A3412",
-    alignItems: "center",
-    justifyContent: "center",
   },
   brandPill: {
     backgroundColor: "#FFFFFF",

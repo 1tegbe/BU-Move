@@ -36,7 +36,18 @@ function isValidPhoneNumber(value: string) {
 }
 
 export function AdminScreen() {
-  const { state, apiFetch, refreshState, signOut } = useBuMove();
+  const {
+    state,
+    assignDriverToRide,
+    updateRideStatus: updateLocalRideStatus,
+    addDriver: addLocalDriver,
+    updateDriver,
+    updateFares,
+    addLocation: addLocalLocation,
+    updateTicketStatus,
+    syncCampusPlaces,
+    signOut,
+  } = useBuMove();
   const { rides, drivers, locations, tickets, fares } = state;
 
   const [tab, setTab] = useState<AdminTab>("dispatch");
@@ -97,11 +108,11 @@ export function AdminScreen() {
   }, [rides, filter, search]);
 
   const assignDriver = async (rideId: string, driverId: string) => {
-    await apiFetch(`/api/rides/${rideId}/assign`, {
-      method: "PATCH",
-      body: JSON.stringify({ driverId }),
-    }).catch(() => {});
-    await refreshState();
+    try {
+      await assignDriverToRide(rideId, driverId);
+    } catch (error) {
+      Alert.alert("Assign failed", error instanceof Error ? error.message : "Could not assign driver.");
+    }
   };
 
   const updateRideStatus = async (
@@ -109,21 +120,14 @@ export function AdminScreen() {
     status: string,
     requirePin = false,
   ) => {
-    const res = await apiFetch(`/api/rides/${rideId}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        status,
-        pickupCodeInput: requirePin ? pinInputs[rideId] || "" : undefined,
-      }),
-    });
+    const res = await updateLocalRideStatus(
+      rideId,
+      status as any,
+      requirePin ? pinInputs[rideId] || "" : undefined,
+    );
     if (!res.ok) {
-      const err = await res
-        .json()
-        .catch(() => ({ error: "PIN verification failed" }));
-      Alert.alert("Dispatch Error", err.error || "Could not update trip");
-      return;
+      Alert.alert("Dispatch Error", res.error || "Could not update trip");
     }
-    await refreshState();
   };
 
   const addDriver = async () => {
@@ -140,28 +144,20 @@ export function AdminScreen() {
       return;
     }
     try {
-      const response = await apiFetch("/api/drivers", {
-        method: "POST",
-        body: JSON.stringify({
-          name: driverName,
-          email: driverEmail,
-          plateNumber,
-          phone: driverPhone,
-          vehicleModel,
-        }),
+      await addLocalDriver({
+        name: driverName,
+        email: driverEmail,
+        plateNumber,
+        phone: driverPhone,
+        vehicleModel,
       });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(body.error || "Unable to register this driver.");
-      }
       setDriverName("");
       setDriverEmail("");
       setPlateNumber("");
       setDriverPhone("");
-      await refreshState();
       Alert.alert(
         "Driver Added",
-        "The driver can sign in with this verified Gmail and go online when ready.",
+        "The driver can sign in with this Gmail and go online when ready.",
       );
     } catch (error) {
       Alert.alert(
@@ -173,15 +169,7 @@ export function AdminScreen() {
 
   const approveDriver = async (driverId: string) => {
     try {
-      const response = await apiFetch(`/api/drivers/${driverId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ verified: true }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(body.error || "Unable to approve this driver.");
-      }
-      await refreshState();
+      await updateDriver(driverId, { verified: true });
       Alert.alert(
         "Driver approved",
         "This driver can now sign in and accept campus trips.",
@@ -195,29 +183,29 @@ export function AdminScreen() {
   };
 
   const saveFares = async () => {
-    await apiFetch("/api/fares", {
-      method: "PATCH",
-      body: JSON.stringify({
+    try {
+      await updateFares({
         sharedFare: Number(sharedFare),
         privateFare: Number(privateFare),
-      }),
-    }).catch(() => {});
-    await refreshState();
-    Alert.alert("Saved", "Fixed campus fares updated.");
+      });
+      Alert.alert("Saved", "Fixed campus fares updated.");
+    } catch (error) {
+      Alert.alert("Save failed", error instanceof Error ? error.message : "Please try again.");
+    }
   };
 
   const addLocation = async () => {
     if (!locName.trim()) return;
-    await apiFetch("/api/locations", {
-      method: "POST",
-      body: JSON.stringify({
+    try {
+      await addLocalLocation({
         name: locName,
         subtitle: locSubtitle || "Campus stop",
-      }),
-    }).catch(() => {});
-    setLocName("");
-    setLocSubtitle("");
-    await refreshState();
+      });
+      setLocName("");
+      setLocSubtitle("");
+    } catch (error) {
+      Alert.alert("Add location failed", error instanceof Error ? error.message : "Please try again.");
+    }
   };
 
   return (
@@ -576,15 +564,11 @@ export function AdminScreen() {
                     </View>
                     <TouchableOpacity
                       style={styles.statusTag}
-                      onPress={async () => {
-                        await apiFetch(`/api/drivers/${drv.id}`, {
-                          method: "PATCH",
-                          body: JSON.stringify({
-                            status:
-                              drv.status === "offline" ? "online" : "offline",
-                          }),
+                      onPress={() => {
+                        updateDriver(drv.id, {
+                          status:
+                            drv.status === "offline" ? "online" : "offline",
                         });
-                        refreshState();
                       }}
                     >
                       <Text
@@ -717,12 +701,11 @@ export function AdminScreen() {
                   marginBottom: 10,
                 },
               ]}
-              onPress={async () => {
-                await apiFetch("/api/campus/sync-places", { method: "POST" });
-                await refreshState();
+              onPress={() => {
+                syncCampusPlaces();
                 Alert.alert(
                   "Synced",
-                  "Babcock University places synced from Google Places.",
+                  "Babcock University campus places refreshed.",
                 );
               }}
             >
@@ -751,14 +734,11 @@ export function AdminScreen() {
                     {t.studentName} · {t.tripCode}
                   </Text>
                   <TouchableOpacity
-                    onPress={async () => {
-                      await apiFetch(`/api/tickets/${t.id}`, {
-                        method: "PATCH",
-                        body: JSON.stringify({
-                          status: t.status === "open" ? "resolved" : "open",
-                        }),
-                      });
-                      refreshState();
+                    onPress={() => {
+                      updateTicketStatus(
+                        t.id,
+                        t.status === "open" ? "resolved" : "open",
+                      );
                     }}
                   >
                     <View

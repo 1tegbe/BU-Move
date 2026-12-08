@@ -5,10 +5,10 @@ import type { AppStatePayload, CampusLocation } from '../types/bumove';
 const expoHost = Constants.expoConfig?.hostUri?.split(':')[0];
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const defaultApiUrl = expoHost
-  ? `http://${expoHost}:3000`
+  ? `http://${expoHost}:4000`
   : Platform.OS === 'android'
-    ? 'http://10.0.2.2:3000'
-    : 'http://localhost:3000';
+    ? 'http://10.0.2.2:4000'
+    : 'http://localhost:4000';
 
 export const API_BASE_URL = (configuredApiUrl || defaultApiUrl).replace(/\/$/, '');
 
@@ -30,7 +30,7 @@ export async function fetchWithTimeout(
       throw new Error(`${serviceName} did not respond within ${timeoutMs / 1000} seconds.`);
     }
     if (error instanceof TypeError) {
-      throw new Error(`Cannot reach ${serviceName}. Check the backend is running and this device can reach its configured address.`);
+      throw new Error(`Cannot reach ${serviceName}. Check the backend is running at ${API_BASE_URL}.`);
     }
     throw error;
   } finally {

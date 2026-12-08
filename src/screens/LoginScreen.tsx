@@ -15,7 +15,6 @@ import {
 import {
   ArrowRight,
   BusFront,
-  LockKeyhole,
   Mail,
   Phone,
   ShieldCheck,
@@ -41,8 +40,7 @@ export function LoginScreen({ navigation, route }: any) {
       ? requestedRole
       : "student";
   const {
-    sendSignInCode,
-    verifySignInCode,
+    signIn,
     signOut,
     clearAuthError,
     hasActiveSession,
@@ -52,8 +50,6 @@ export function LoginScreen({ navigation, route }: any) {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
-  const [code, setCode] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -67,8 +63,6 @@ export function LoginScreen({ navigation, route }: any) {
     setEmail("");
     setPhone("");
     setPlateNumber("");
-    setCode("");
-    setCodeSent(false);
     setError("");
     setNotice("");
     clearAuthError();
@@ -83,7 +77,7 @@ export function LoginScreen({ navigation, route }: any) {
     }
   }, [clearAuthError, expectedRole, hasActiveSession, signOut]);
 
-  const requestCode = async () => {
+  const handleSignIn = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedName = fullName.trim().replace(/\s+/g, " ");
     if (normalizedName.length < 2) {
@@ -91,7 +85,7 @@ export function LoginScreen({ navigation, route }: any) {
       return;
     }
     if (!normalizedEmail || !normalizedEmail.includes("@")) {
-      setError("Enter a valid university email address.");
+      setError("Enter a valid email address.");
       return;
     }
     if (
@@ -114,41 +108,14 @@ export function LoginScreen({ navigation, route }: any) {
     setError("");
     setNotice("");
     try {
-      await sendSignInCode(normalizedEmail, normalizedName, phone.trim());
-      setFullName(normalizedName);
-      setEmail(normalizedEmail);
-      setCodeSent(true);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to send a sign-in code.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmCode = async () => {
-    if (code.trim().length !== 8) {
-      setError("Enter the 8-digit code from your email.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const result = await verifySignInCode(
-        email,
-        code.trim(),
-        fullName,
+      const result = await signIn({
+        email: normalizedEmail,
+        fullName: normalizedName,
         expectedRole,
-        phone.trim(),
-        plateNumber.trim(),
-      );
+        phone: phone.trim(),
+        plateNumber: plateNumber.trim(),
+      });
       if (result === "application_submitted" || result === "pending_approval") {
-        setCodeSent(false);
-        setCode("");
         setNotice(
           result === "application_submitted"
             ? "Your driver application was submitted. An admin must approve it before you can access driver tools."
@@ -157,12 +124,8 @@ export function LoginScreen({ navigation, route }: any) {
       }
     } catch (reason) {
       setError(
-        reason instanceof Error
-          ? reason.message
-          : "That code could not be verified.",
+        reason instanceof Error ? reason.message : "Unable to sign in.",
       );
-      setCodeSent(false);
-      setCode("");
     } finally {
       setBusy(false);
     }
@@ -173,8 +136,6 @@ export function LoginScreen({ navigation, route }: any) {
     setError("");
     try {
       await signOut();
-      setCodeSent(false);
-      setCode("");
       setNotice("");
     } catch (reason) {
       setError(
@@ -232,21 +193,15 @@ export function LoginScreen({ navigation, route }: any) {
 
           <View style={styles.form}>
             <Text style={styles.eyebrow}>
-              {codeSent
-                ? "CHECK YOUR INBOX"
-                : `${expectedRole.toUpperCase()} ACCOUNT`}
+              {`${expectedRole.toUpperCase()} ACCOUNT`}
             </Text>
-            <Text style={styles.title}>
-              {codeSent ? "Enter your sign-in code" : "Sign in with your email"}
-            </Text>
+            <Text style={styles.title}>Sign in with your email</Text>
             <Text style={styles.subtitle}>
-              {codeSent
-                ? `We sent an 8-digit code to ${email}.`
-                : expectedRole === "driver"
-                  ? "Apply or sign in with your Gmail. New driver applications need admin approval."
-                  : expectedRole === "student"
-                    ? "Use your university student email and add a phone number for ride updates."
-                    : "Use the verified email listed in the backend admin allowlist."}
+              {expectedRole === "driver"
+                ? "Sign in with your Gmail and keke plate number."
+                : expectedRole === "student"
+                  ? "Use your university student email and add a phone number for ride updates."
+                  : "Sign in to access BU Move Admin Dispatch."}
             </Text>
 
             {hasActiveSession && !busy ? (
@@ -277,50 +232,6 @@ export function LoginScreen({ navigation, route }: any) {
                       </Text>
                     </>
                   )}
-                </TouchableOpacity>
-              </>
-            ) : codeSent ? (
-              <>
-                <View style={styles.inputWrap}>
-                  <LockKeyhole color="#6B7280" size={17} />
-                  <TextInput
-                    style={styles.input}
-                    value={code}
-                    onChangeText={setCode}
-                    placeholder="8-digit code"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="number-pad"
-                    maxLength={8}
-                    autoComplete="one-time-code"
-                    accessibilityLabel="Email sign-in code"
-                  />
-                </View>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.button, busy && styles.buttonBusy]}
-                  onPress={confirmCode}
-                  disabled={busy}
-                >
-                  {busy ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Text style={styles.buttonText}>Verify and continue</Text>
-                      <ArrowRight color="#FFFFFF" size={17} />
-                    </>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.textButton}
-                  onPress={() => {
-                    setCodeSent(false);
-                    setCode("");
-                    setError("");
-                  }}
-                >
-                  <Text style={styles.textButtonLabel}>
-                    Use a different email
-                  </Text>
                 </TouchableOpacity>
               </>
             ) : (
@@ -391,7 +302,7 @@ export function LoginScreen({ navigation, route }: any) {
                 <TouchableOpacity
                   accessibilityRole="button"
                   style={[styles.button, busy && styles.buttonBusy]}
-                  onPress={requestCode}
+                  onPress={handleSignIn}
                   disabled={busy}
                 >
                   {busy ? (
